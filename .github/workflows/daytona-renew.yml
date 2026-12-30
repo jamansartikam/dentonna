@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: daytona-renew-sbx_4phLuRowqxycdV4LqrBFbw-us-east-iad-2
+  group: sbx_AzXd9tpqs2pBgBFowVY6jk-us-east-iad-2
   cancel-in-progress: false
 
 jobs:
@@ -54,7 +54,7 @@ jobs:
         if: steps.gate.outputs.active == 'true'
         env:
           DAYTONA_API_KEY: ${{ secrets.DAYTONA_API_KEY }}
-          SANDBOX_ID: sbx_4phLuRowqxycdV4LqrBFbw-us-east-iad-2
+          SANDBOX_ID: sbx_AzXd9tpqs2pBgBFowVY6jk-us-east-iad-2
         run: |
           python - <<'EOF'
           import os
