@@ -1,4 +1,4 @@
-name: Renew Daytona Sandbox
+name: Renew Daytona Mac Sandbox
 
 on:
   schedule:
@@ -19,11 +19,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: sbx_FVq6bnHYpVuSSdQdcpooQS-eu-central-prg-1
+  group: ${{ vars.MAC_SANDBOX_ID || 'sbx_REPLACE_WITH_MAC_SANDBOX_ID' }}
   cancel-in-progress: false
 
 jobs:
   renew:
+    # Use ubuntu-latest for zero-cost API renewal, or macos-26 if you need a macOS runner
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -54,7 +55,7 @@ jobs:
         if: steps.gate.outputs.active == 'true'
         env:
           DAYTONA_API_KEY: ${{ secrets.DAYTONA_API_KEY }}
-          SANDBOX_ID: sbx_FVq6bnHYpVuSSdQdcpooQS-eu-central-prg-1
+          SANDBOX_ID: ${{ vars.MAC_SANDBOX_ID || 'sbx_REPLACE_WITH_MAC_SANDBOX_ID' }}
         run: |
           python - <<'EOF'
           import os
@@ -63,7 +64,6 @@ jobs:
           sandbox_id = os.environ["SANDBOX_ID"]
           d = Daytona()
 
-          # Support both v2.get() and get() depending on installed SDK version
           getter = getattr(getattr(d, "v2", None), "get", None) or getattr(d, "get", None)
           if getter is None:
               raise RuntimeError("Could not find sandbox get() method on Daytona client")
