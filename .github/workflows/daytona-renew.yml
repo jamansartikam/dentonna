@@ -1,0 +1,92 @@
+name: Renew Daytona Sandbox
+
+on:
+  schedule:
+    # Every 6 hours (UTC) — well inside the 86400s lifecycle cap
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      enabled:
+        description: "Override RENEW_ENABLED for this run (true/false)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daytona-renew-sbx_4phLuRowqxycdV4LqrBFbw-us-east-iad-2
+  cancel-in-progress: false
+
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check kill-switch
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            ACTIVE="${{ inputs.enabled }}"
+          else
+            ACTIVE="${{ vars.RENEW_ENABLED || 'true' }}"
+          fi
+          echo "active=${ACTIVE}" >> "$GITHUB_OUTPUT"
+          if [ "${ACTIVE}" != "true" ]; then
+            echo "Renewal disabled (RENEW_ENABLED=${ACTIVE}). Skipping."
+          fi
+
+      - name: Setup Python
+        if: steps.gate.outputs.active == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Daytona SDK
+        if: steps.gate.outputs.active == 'true'
+        run: python -m pip install --upgrade pip daytona
+
+      - name: Renew lifecycle policy
+        if: steps.gate.outputs.active == 'true'
+        env:
+          DAYTONA_API_KEY: ${{ secrets.DAYTONA_API_KEY }}
+          SANDBOX_ID: sbx_4phLuRowqxycdV4LqrBFbw-us-east-iad-2
+        run: |
+          python - <<'EOF'
+          import os
+          from daytona import Daytona
+
+          sandbox_id = os.environ["SANDBOX_ID"]
+          d = Daytona()
+
+          # Support both v2.get() and get() depending on installed SDK version
+          getter = getattr(getattr(d, "v2", None), "get", None) or getattr(d, "get", None)
+          if getter is None:
+              raise RuntimeError("Could not find sandbox get() method on Daytona client")
+
+          sb = getter(sandbox_id)
+          state = str(getattr(sb, "state", "") or "").lower()
+          print(f"Sandbox: {sandbox_id} | state={state}")
+
+          if state in ("deleted", "destroyed", "archived"):
+              print("Sandbox is no longer renewable; exiting cleanly.")
+              raise SystemExit(0)
+
+          res = None
+          last_err = None
+          for secs in (86400, 3600, 1800):
+              try:
+                  res = sb.update_lifecycle_policy(timeout_seconds=secs, wake_on_request=True)
+                  print(f"Renewed with timeout_seconds={secs}: {res}")
+                  break
+              except Exception as e:
+                  last_err = e
+                  print(f"timeout_seconds={secs} failed: {e}")
+
+          if res is None:
+              raise RuntimeError(f"Failed to renew lifecycle policy: {last_err}")
+          EOF
