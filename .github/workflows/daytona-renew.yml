@@ -86,13 +86,19 @@ jobs:
           res = None
           last_err = None
           for secs in (86400, 3600, 1800):
-              try:
-                  res = sb.update_lifecycle_policy(timeout_seconds=secs, wake_on_request=True)
-                  print(f"Renewed with timeout_seconds={secs}: {res}")
+              for kwargs in (
+                  {"timeout_seconds": secs, "wake_on_request": False},
+                  {"timeout_seconds": secs},
+              ):
+                  try:
+                      res = sb.update_lifecycle_policy(**kwargs)
+                      print(f"Renewed with {kwargs}: {res}")
+                      break
+                  except Exception as e:
+                      last_err = e
+                      print(f"{kwargs} failed: {e}")
+              if res is not None:
                   break
-              except Exception as e:
-                  last_err = e
-                  print(f"timeout_seconds={secs} failed: {e}")
 
           if res is None:
               raise RuntimeError(f"Failed to renew lifecycle policy: {last_err}")
