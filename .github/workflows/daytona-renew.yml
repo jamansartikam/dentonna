@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ vars.MAC_SANDBOX_ID || 'sbx_REPLACE_WITH_MAC_SANDBOX_ID' }}
+  group: daytona-mac-sandbox-renew
   cancel-in-progress: false
 
 jobs:
@@ -30,11 +30,13 @@ jobs:
     steps:
       - name: Check kill-switch
         id: gate
+        env:
+          VARS_RENEW_ENABLED: ${{ vars.RENEW_ENABLED }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             ACTIVE="${{ inputs.enabled }}"
           else
-            ACTIVE="${{ vars.RENEW_ENABLED || 'true' }}"
+            ACTIVE="${VARS_RENEW_ENABLED:-true}"
           fi
           echo "active=${ACTIVE}" >> "$GITHUB_OUTPUT"
           if [ "${ACTIVE}" != "true" ]; then
@@ -55,13 +57,18 @@ jobs:
         if: steps.gate.outputs.active == 'true'
         env:
           DAYTONA_API_KEY: ${{ secrets.DAYTONA_API_KEY }}
-          SANDBOX_ID: ${{ vars.MAC_SANDBOX_ID || 'sbx_REPLACE_WITH_MAC_SANDBOX_ID' }}
+          MAC_SANDBOX_ID: ${{ vars.MAC_SANDBOX_ID }}
         run: |
+          SANDBOX_ID="${MAC_SANDBOX_ID:-sbx_REPLACE_WITH_MAC_SANDBOX_ID}"
+          export SANDBOX_ID
           python - <<'EOF'
           import os
           from daytona import Daytona
 
           sandbox_id = os.environ["SANDBOX_ID"]
+          if sandbox_id == "sbx_REPLACE_WITH_MAC_SANDBOX_ID":
+              raise RuntimeError("Set MAC_SANDBOX_ID in GitHub repository variables first.")
+
           d = Daytona()
 
           getter = getattr(getattr(d, "v2", None), "get", None) or getattr(d, "get", None)
